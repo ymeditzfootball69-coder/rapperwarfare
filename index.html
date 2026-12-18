@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RAPPER WARFARE</title>
+<style>
+  @font-face { font-family: 'Anton'; src: url('assets/anton.woff2') format('woff2'); font-display: swap; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; background: #000; outline: none; }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game" width="1280" height="720" tabindex="0"></canvas></div>
+<script src="src/audio.js"></script>
+<script src="src/fighters.js"></script>
+<script src="src/game.js"></script>
+</body>
+</html>
