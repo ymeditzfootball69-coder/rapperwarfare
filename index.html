@@ -4,18 +4,177 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RAPPER WARFARE</title>
-<meta name="claude:search" content="A dark 2D arena fighting game you play in the browser: two fighters brawl in an abandoned warehouse with combos, dashes, gun crates, best-of-3 rounds and cinematic finishers. Black, white and blood-red art with film grain and VHS glitches, a synthesized rage-beat soundtrack, and a CPU or local 2-player mode. Like a gritty street fighter or platform brawler.">
-<style>
-  @font-face { font-family: 'Anton'; src: url('assets/anton.woff2') format('woff2'); font-display: swap; }
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  #wrap { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
-  canvas { display: block; background: #000; outline: none; }
-</style>
+<meta name="claude:search" content="A dark 3D third-person underground fighting and shooting game in the browser. Pick an original fighter, brawl and shoot a CPU opponent through a gritty warehouse with guns on the floor, first to 3 rounds, cinematic signature finishers, money, a shop to unlock fighters, stats and a gun range. Low-poly characters, moody fluorescent lighting and film grain, like an underground rap shooter.">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/addons/" } }
+</script>
 </head>
 <body>
-<div id="wrap"><canvas id="game" width="1280" height="720" tabindex="0"></canvas></div>
-<script src="src/audio.js"></script>
-<script src="src/fighters.js"></script>
-<script src="src/game.js"></script>
+<canvas id="gl"></canvas>
+<div id="grain"></div>
+<div id="vignette"></div>
+
+<!-- LOADING -->
+<div id="loading" class="screen show">
+  <div class="load-title">RAPPER WARFARE</div>
+  <div class="load-bar"><i id="loadFill"></i></div>
+  <div class="load-txt" id="loadTxt">LOADING</div>
+</div>
+
+<!-- MAIN MENU -->
+<div id="menu" class="screen">
+  <div class="news" data-go="shop"><b>NEW</b> DAILY REWARDS &amp; MISSIONS IN THE SHOP <span>›</span></div>
+  <div class="money-tag" id="menuMoney">$0</div>
+  <ul class="main-list" id="mainList">
+    <li data-act="fight" class="sel"><span class="big">FIGHT</span><span class="sub">VS CPU</span></li>
+    <li data-act="range"><span class="big">GUN RANGE</span></li>
+    <li data-act="stats"><span class="big">STATS</span></li>
+    <li data-act="shop"><span class="big">SHOP</span></li>
+    <li data-act="settings"><span class="big">SETTINGS</span></li>
+  </ul>
+  <div class="menu-foot">WASD / ARROWS + ENTER &nbsp;·&nbsp; OR CLICK</div>
+</div>
+
+<!-- CHARACTER SELECT -->
+<div id="select" class="screen">
+  <div class="sel-left">
+    <div class="sel-tabs-top"><span class="on">PICK YOUR FIGHTER</span><span>VS CPU</span><span id="selWaiting">WAITING ON YOU</span></div>
+    <div class="sel-cats" id="selCats"></div>
+    <div class="sel-head"><span id="catName">ALL CHARACTERS</span><span id="catCount"></span></div>
+    <div class="grid" id="grid"></div>
+  </div>
+  <button class="btn back" data-back>◂ BACK</button>
+  <div class="sel-info">
+    <div class="you">YOU</div>
+    <div class="sel-name"><span id="selName">NAME</span></div>
+    <div class="sel-aka" id="selAka"></div>
+    <div class="sel-stats" id="selStats"></div>
+    <div class="sel-btns">
+      <button class="btn" id="btnRandom">↻ RANDOM</button>
+      <button class="btn" id="btnSolo"><span id="soloLabel">VS CPU</span><small>WAREHOUSE</small></button>
+      <button class="btn primary" id="btnLock">LOCK IN ▸</button>
+    </div>
+  </div>
+</div>
+
+<!-- VS SCREEN -->
+<div id="vs" class="screen">
+  <div class="vs-title">SOLO</div>
+  <div class="vs-count">LOCAL · 2/2<br>STARTING IN <b id="vsCount">3</b></div>
+  <div class="vs-big"><img id="vsBigImg" alt=""><div class="vs-yours"><small>YOUR FIGHTER</small><b id="vsYou"></b></div></div>
+  <div class="vs-cards">
+    <div class="vs-card"><div class="ring"><b id="vsKills">0</b><small>KILLS</small></div><div><small>YOU</small><b id="vsP1">PLAYER</b><small id="vsP1as"></small></div><img id="vsImg1" alt=""></div>
+    <div class="vs-card"><div class="ring"><b>CPU</b><small>BOT</small></div><div><small>CPU</small><b>CPU</b><small id="vsP2as"></small></div><img id="vsImg2" alt=""></div>
+  </div>
+  <div class="vs-map">MAP: WAREHOUSE · 1V1</div>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="screen">
+  <div class="hp-box">
+    <div class="hp-row"><span id="hpN1">YOU</span><span class="dia" id="w1"></span></div><div class="hp"><i id="hp1"></i><em id="hpc1"></em></div>
+    <div class="hp-row"><span id="hpN2">CPU</span><span class="ko" id="ko2">K.O.</span><span class="dia" id="w2"></span></div><div class="hp"><i id="hp2"></i><em id="hpc2"></em></div>
+  </div>
+  <div class="timer"><b id="timer">60</b><small id="roundLbl">ROUND 1 · FIRST TO 3</small></div>
+  <div class="feed" id="feed"></div>
+  <div class="crosshair" id="cross"><i></i><i></i><i></i><i></i></div>
+  <div class="hitmark" id="hitmark"></div>
+  <div class="center-msg" id="cmsg"></div>
+  <div class="sub-msg" id="smsg"></div>
+  <div class="money-pop" id="mpop"></div>
+  <div class="prompt" id="prompt"></div>
+  <div class="sig-ready" id="sigReady"></div>
+  <div class="bl">
+    <div class="bl-row"><span id="streak">THIS MATCH</span><span id="matchMoney">+$0</span></div>
+    <div class="bl-row big"><span>Q</span><span id="sigName">SIGNATURE</span></div>
+    <div class="sig-bar"><i id="sigFill"></i></div>
+    <div class="ctrl" id="ctrlHints"></div>
+  </div>
+  <div class="br">
+    <div class="ammo" id="ammo"></div>
+    <div class="weap" id="weapName">BARE HANDS</div>
+    <div class="weap-sub" id="weapSub">E PICK UP WEAPONS</div>
+  </div>
+  <div class="click-lock" id="clickLock">CLICK TO PLAY</div>
+  <div class="fin-name" id="finName"></div>
+  <div class="dmg-flash" id="dmgFlash"></div>
+</div>
+
+<!-- PAUSE -->
+<div id="pause" class="screen">
+  <ul class="main-list small" id="pauseList">
+    <li data-act="resume" class="sel"><span class="big">RESUME</span></li>
+    <li data-act="settings"><span class="big">SETTINGS</span></li>
+    <li data-act="quit"><span class="big">QUIT TO MENU</span></li>
+  </ul>
+  <div class="controls-card">
+    <h4>CONTROLS</h4>
+    <p><b>WASD</b> move · <b>MOUSE</b> look · <b>SHIFT</b> sprint · <b>SPACE</b> jump</p>
+    <p><b>CLICK</b> shoot / punch · <b>F</b> punch ×3 · <b>RIGHT CLICK</b> aim</p>
+    <p><b>E</b> pick up / swap gun · <b>B</b> drop · <b>R</b> reload</p>
+    <p><b>Q</b> signature move (when ready, get close) · <b>V</b> first person</p>
+  </div>
+</div>
+
+<!-- RESULTS -->
+<div id="results" class="screen">
+  <div class="res-top" id="resTop">VICTORY</div>
+  <div class="res-sub" id="resSub"></div>
+  <div class="res-money" id="resMoney"></div>
+  <div class="res-lines" id="resLines"></div>
+  <ul class="main-list small center" id="resList">
+    <li data-act="rematch" class="sel"><span class="big">REMATCH</span></li>
+    <li data-act="select"><span class="big">CHANGE FIGHTER</span></li>
+    <li data-act="menu"><span class="big">MAIN MENU</span></li>
+  </ul>
+</div>
+
+<!-- SHOP -->
+<div id="shop" class="screen">
+  <div class="page-head"><span>SHOP</span><b id="shopMoney">$0</b><button class="btn back" data-back>◂ BACK</button></div>
+  <div class="shop-wrap">
+    <section class="daily">
+      <h3>DAILY REWARD</h3>
+      <div class="days" id="days"></div>
+      <button class="btn primary" id="btnClaim">CLAIM</button>
+      <p class="muted" id="claimTxt"></p>
+      <h3>DAILY MISSIONS</h3>
+      <div id="missions"></div>
+    </section>
+    <section class="store">
+      <h3>FIGHTERS</h3>
+      <div class="store-grid" id="storeGrid"></div>
+    </section>
+  </div>
+</div>
+
+<!-- STATS -->
+<div id="stats" class="screen">
+  <div class="page-head"><span>STATS</span><b id="statsMoney"></b><button class="btn back" data-back>◂ BACK</button></div>
+  <div class="stats-wrap" id="statsWrap"></div>
+</div>
+
+<!-- SETTINGS -->
+<div id="settings" class="screen">
+  <div class="page-head"><span>SETTINGS</span><b></b><button class="btn back" data-back>◂ BACK</button></div>
+  <div class="settings-wrap">
+    <label>MOUSE SENSITIVITY <input type="range" id="setSens" min="0.3" max="3" step="0.1"></label>
+    <label>VOLUME <input type="range" id="setVol" min="0" max="1" step="0.05"></label>
+    <label>MUSIC <input type="range" id="setMus" min="0" max="1" step="0.05"></label>
+    <label>CPU DIFFICULTY <select id="setDiff"><option value="0">EASY</option><option value="1">NORMAL</option><option value="2">HARD</option></select></label>
+    <label>GRAPHICS <select id="setGfx"><option value="0">LOW (FAST)</option><option value="1">HIGH (SHADOWS)</option></select></label>
+    <label>INVERT Y <input type="checkbox" id="setInv"></label>
+    <button class="btn" id="btnReset">RESET SAVE DATA</button>
+  </div>
+</div>
+
+<!-- GUN RANGE HUD -->
+<div id="rangeHud" class="screen">
+  <div class="range-top">GUN RANGE <small>WALK INTO A GUN AND PRESS E · SHOOT THE TARGETS · ESC TO LEAVE</small></div>
+  <div class="range-score" id="rangeScore"></div>
+</div>
+
+<script type="module" src="src/main.js"></script>
 </body>
 </html>
