@@ -215,3 +215,11 @@ button { font-family: inherit; }
 @keyframes invfx { 0%, 60% { filter: invert(1) grayscale(1) contrast(2); } 100% { filter: none; } }
 
 #hud.cine .bl, #hud.cine .br, #hud.cine .crosshair, #hud.cine .prompt, #hud.cine .sig-ready { opacity: 0; transition: opacity .3s; }
+
+/* floating damage numbers */
+#dmgNums { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.dn { position: absolute; left: 0; top: 0; font-weight: 600; font-size: 24px; color: #fff; text-shadow: 0 2px 4px #000, 0 0 2px #000; white-space: nowrap; will-change: transform, opacity; }
+.dn.head { color: #ffcf3a; font-size: 30px; }
+.dn.head::after { content: ' HEADSHOT'; font-size: 12px; letter-spacing: .14em; margin-left: 4px; }
+.dn.melee { color: #ff6a6a; }
+.dn.kill { color: #e0242c; font-size: 34px; }

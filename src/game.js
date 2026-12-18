@@ -15,7 +15,7 @@ export class Game {
     this.renderer = renderer; this.world = world; this.scene = world.scene; this.ui = ui;
     this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.05, 220);
     this.mode = 'menu'; this.paused = false;
-    this.fighters = []; this.pickups = []; this.fx = []; this.decals = []; this.targets = [];
+    this.fighters = []; this.pickups = []; this.fx = []; this.decals = []; this.targets = []; this.nums = []; this.shotId = 0;
     this.camYaw = 0; this.camPitch = 0; this.aimK = 0; this.shake = 0; this.fp = false; this.timeScale = 1; this.slowT = 0;
     this.keys = {}; this.mouse = { l: false, r: false }; this.locked = false; this.lockFailed = false;
     this.ray = new THREE.Raycaster();
@@ -118,7 +118,7 @@ export class Game {
     this.restoreLights();
     if (this.menuFighter) { this.menuFighter.root.removeFromParent(); this.menuFighter = null; }
     this.paused = false; this.ui.showPause(false);
-    this.setFP(false);
+    this.setFP(false); this.clearNums();
   }
 
   startMatch(def, botDef, diff) {
@@ -201,6 +201,7 @@ export class Game {
   // ================================================================= combat
   fireShot(f) {
     const w = f.weapon, g = w.g, from = f.muzzle(new THREE.Vector3());
+    this.shotId++;
     const target = f.aimPoint || _v.copy(from).add(f.aimDir(_v2).multiplyScalar(30));
     const base = _v2.subVectors(target, from).normalize().clone();
     const moving = Math.hypot(f.vel.x, f.vel.z) > 1;
@@ -215,7 +216,7 @@ export class Game {
       let hitT = null;
       if (this.mode === 'range') {
         hitT = this.targetHit(from, d, wh ? wh.distance : g.range);
-        if (hitT) { end = from.clone().addScaledVector(d, hitT.t); hitAny = true; headAny = headAny || hitT.head; }
+        if (hitT) { end = from.clone().addScaledVector(d, hitT.t); hitAny = true; headAny = headAny || hitT.head; if (!f.isBot) this.dmgNumber(end, g.dmg * (hitT.head ? 2 : 1), hitT.head ? 'head' : ''); }
       } else if (opp) {
         const oh = opp.rayHit(from, d, wh ? wh.distance : g.range);
         if (oh) {
@@ -253,7 +254,7 @@ export class Game {
     let a = Math.atan2(dx, dz) - f.yaw; a = Math.atan2(Math.sin(a), Math.cos(a));
     if (Math.abs(a) > 1.2) return;
     const dir = new THREE.Vector3(dx / d, 0, dz / d);
-    this.damage(o, p.dmg * f.def.stats.punch, f, { dir, knock: p.knock, melee: true, heavy: p.knock > 3 });
+    this.damage(o, p.dmg * f.def.stats.punch, f, { dir, knock: p.knock, melee: true, heavy: p.knock > 3, point: o.headPos(new THREE.Vector3()).add(new THREE.Vector3(0, -0.2, 0)) });
     sfxPlay.punch(p.knock > 3, f.isBot ? 0.8 : 1);
     this.blood(o.headPos(_v), dir, 5);
     if (!f.isBot) { this.ui.hitmark(false); this.shake = Math.max(this.shake, p.knock > 3 ? 0.1 : 0.05); }
@@ -265,6 +266,7 @@ export class Game {
     if (att.isBot) amt *= [0.5, 0.75, 0.95][SAVE.settings.diff] ?? 0.75;
     amt = Math.round(amt);
     const heavy = o.heavy || o.knock > 3.5;
+    if (!att.isBot && !o.sig) this.dmgNumber(o.point || v.chestPos(new THREE.Vector3()), amt, (o.head ? 'head' : o.melee ? 'melee' : '') + (v.hp - amt <= 0 ? ' kill' : ''));
     v.hurt(amt, o.dir || _v.set(0, 0, 1), heavy && v.hp - amt > 0);
     att.sig = Math.min(100, att.sig + amt * 0.8);
     v.sig = Math.min(100, v.sig + amt * 0.2);
@@ -427,6 +429,33 @@ export class Game {
     if (this.dimmed) { for (const [o, i] of this.dimmed) o.intensity = i; this.dimmed = null; this.scene.fog.color.set(this.fogWas); }
     this.sigLight.intensity = 0;
   }
+  // floating damage numbers (pellets from one shot add up into one number)
+  dmgNumber(pos, amt, cls = '') {
+    amt = Math.round(amt); if (amt <= 0) return;
+    const last = this.nums[this.nums.length - 1];
+    if (last && last.shot === this.shotId && last.age < 0.05 && !cls.includes('melee')) {
+      last.amt += amt; last.el.textContent = last.amt; if (cls) last.el.className = 'dn ' + cls; return;
+    }
+    const el = document.createElement('div'); el.className = 'dn ' + cls; el.textContent = amt;
+    document.getElementById('dmgNums').appendChild(el);
+    this.nums.push({ el, amt, shot: this.shotId, age: 0, pos: pos.clone(), dx: (Math.random() - 0.5) * 50 });
+    if (this.nums.length > 24) this.nums.shift().el.remove();
+  }
+  updateNums(dt) {
+    const v = new THREE.Vector3(), W = innerWidth, H = innerHeight;
+    for (let i = this.nums.length - 1; i >= 0; i--) {
+      const n = this.nums[i]; n.age += dt;
+      if (n.age > 0.95) { n.el.remove(); this.nums.splice(i, 1); continue; }
+      v.copy(n.pos).project(this.camera);
+      if (v.z > 1) { n.el.style.opacity = 0; continue; }
+      const pop = n.age < 0.08 ? 1.5 - n.age * 6 : 1;
+      const x = (v.x * 0.5 + 0.5) * W + n.dx * Math.min(1, n.age * 4), y = (-v.y * 0.5 + 0.5) * H - n.age * 70;
+      n.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${pop.toFixed(2)})`;
+      n.el.style.opacity = n.age > 0.6 ? (0.95 - n.age) / 0.35 : 1;
+    }
+  }
+  clearNums() { for (const n of this.nums) n.el.remove(); this.nums = []; }
+
   updateFx(dt) {
     for (let i = this.fx.length - 1; i >= 0; i--) {
       const e = this.fx[i]; e.t -= dt;
@@ -547,6 +576,7 @@ export class Game {
     for (const t of this.targets) if (t.down > 0) { t.down -= dt; t.pivot.rotation.x = THREE.MathUtils.lerp(t.pivot.rotation.x, t.down > 0.3 ? -Math.PI / 2 : 0, Math.min(1, dt * 10)); } else t.pivot.rotation.x *= 0.8;
     this.updateFx(dt);
     this.updateCamera(rdt);
+    this.updateNums(rdt);
     this.ui.hud(this);
   }
 
