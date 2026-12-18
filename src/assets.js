@@ -14,7 +14,8 @@ const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.c
 
 export async function loadAssets(progress) {
   const loader = new GLTFLoader();
-  A.gltf = await loader.loadAsync('assets/models/fighter.glb', e => progress && progress(Math.min(1, e.loaded / 2340000)));
+  const url = window.RW_MODEL || 'assets/models/fighter.glb';
+  A.gltf = await loader.loadAsync(url, e => progress && progress(Math.min(1, e.loaded / (e.total || 3200000))));
   for (const c of A.gltf.animations) {
     A.full[c.name] = c;
     A.up[c.name] = new THREE.AnimationClip(c.name + '_U', c.duration, c.tracks.filter(t => UPPER(t.name.split('.')[0])));
