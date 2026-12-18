@@ -3,10 +3,11 @@ import { A, createFighterModel, gunModel } from './assets.js';
 import { sfxPlay } from './audio.js';
 
 export const GUNS = {
-  pistol: { name: 'COMPACT 9', dmg: 24, mag: 12, reserve: 24, rate: 0.2, auto: false, spread: 0.012, reload: 1.3, pellets: 1, range: 60, knock: 0 },
-  smg: { name: 'VECTOR SMG', dmg: 12, mag: 30, reserve: 60, rate: 0.075, auto: true, spread: 0.03, reload: 1.7, pellets: 1, range: 45, knock: 0 },
-  rifle: { name: 'DRUM AK', dmg: 19, mag: 25, reserve: 50, rate: 0.11, auto: true, spread: 0.02, reload: 2.1, pellets: 1, range: 70, knock: 0 },
-  shotgun: { name: 'PUMP SHOTTY', dmg: 11, mag: 6, reserve: 12, rate: 0.85, auto: false, spread: 0.075, reload: 2.2, pellets: 8, range: 22, knock: 4 },
+  gen5:   { name: 'GEN 5', dmg: 24, mag: 15, reserve: 30, rate: 0.19, auto: false, spread: 0.012, reload: 1.3, pellets: 1, range: 60, knock: 0, sound: 'pistol', recoil: 0.012, long: false },
+  switch: { name: 'GEN 5 SWITCH', dmg: 12, mag: 31, reserve: 62, rate: 0.05, auto: true, spread: 0.045, reload: 1.6, pellets: 1, range: 40, knock: 0, sound: 'smg', recoil: 0.006, long: false },
+  draco:  { name: 'DRACO', dmg: 21, mag: 30, reserve: 60, rate: 0.1, auto: true, spread: 0.03, reload: 2.0, pellets: 1, range: 65, knock: 0, sound: 'rifle', recoil: 0.014, long: true },
+  arp:    { name: 'ARP', dmg: 17, mag: 30, reserve: 60, rate: 0.085, auto: true, spread: 0.018, reload: 1.9, pellets: 1, range: 70, knock: 0, sound: 'rifle', recoil: 0.009, long: true },
+  sawed:  { name: 'SAWED OFF', dmg: 12, mag: 2, reserve: 14, rate: 0.32, auto: false, spread: 0.09, reload: 1.7, pellets: 8, range: 18, knock: 5, sound: 'shotgun', recoil: 0.045, long: true },
 };
 export const PUNCHES = [
   { clip: 'Punch_Jab', dmg: 8, hit: 0.18, dur: 0.42, speed: 1.6, knock: 1.2 },
@@ -181,15 +182,15 @@ export class Fighter {
     } else if (this.state === 'pickup' && this.stateT <= 0) { this.state = 'normal'; }
 
     // ---- movement
-    let speed = 4.3 * this.def.stats.speed;
-    if (I.sprint && !I.aim && this.state === 'normal') speed = 6.6 * this.def.stats.speed;
-    if (I.aim) speed = 2.6;
+    let speed = 5.0 * this.def.stats.speed;
+    if (I.sprint && !I.aim && this.state === 'normal') speed = 8.6 * this.def.stats.speed;
+    if (I.aim) speed = 2.9;
     if (this.state === 'punch') speed *= 0.55;
     if (this.state === 'reload') speed *= 0.8;
     let mx = 0, mz = 0;
     if (alive && this.state !== 'stagger' && this.game.canMove) { mx = I.mx || 0; mz = I.mz || 0; }
     const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
-    const acc = this.onGround ? 16 : 4;
+    const acc = this.onGround ? (I.sprint ? 12 : 18) : 4;
     this.vel.x += (mx * speed - this.vel.x) * Math.min(1, acc * dt);
     this.vel.z += (mz * speed - this.vel.z) * Math.min(1, acc * dt);
     if (alive && I.jump && this.onGround && this.state === 'normal' && this.game.canMove) { this.vel.y = 5.2; this.onGround = false; I.jump = false; }
@@ -222,7 +223,7 @@ export class Fighter {
         else if (this.fireCD <= 0) {
           this.fireCD = w.g.rate; w.mag--;
           this.game.fireShot(this);
-          this.setUpper('Pistol_Shoot', { once: true, speed: w.kind === 'shotgun' ? 1.2 : 2.6 }, 0.03);
+          this.setUpper('Pistol_Shoot', { once: true, speed: w.g.pellets > 1 ? 1.4 : 2.6 }, 0.03);
           if (w.mag <= 0 && w.reserve > 0) setTimeout(() => this.startReload(), 250);
         }
       } else if (!w && I.fire) { I.fire = false; this.punch(); }
@@ -236,8 +237,8 @@ export class Fighter {
       else {
         const f = this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw);
         const s = this.vel.x * Math.cos(this.yaw) - this.vel.z * Math.sin(this.yaw);
-        if (hs > 5.5) this.setLower('Sprint_Loop', hs / 6.4);
-        else if (Math.abs(f) >= Math.abs(s) * 0.8) this.setLower('Jog_Fwd_Loop', Math.sign(f || 1) * Math.max(0.6, hs / 4.3));
+        if (hs > 6.2) this.setLower('Sprint_Loop', Math.max(1, hs / 7.2));
+        else if (Math.abs(f) >= Math.abs(s) * 0.8) this.setLower('Jog_Fwd_Loop', Math.sign(f || 1) * Math.max(0.6, hs / 4.6));
         else this.setLower('Walk_Loop', Math.max(0.8, hs / 1.9));
         this.stepT -= dt * hs;
         if (this.stepT <= 0) { this.stepT = 1.6; if (!this.isBot) sfxPlay.step(0.6); else if (this.game.near(this, 10)) sfxPlay.step(0.3); }
@@ -279,8 +280,8 @@ export class Fighter {
     if (!this.alive) { m.visible = false; return; }
     m.visible = this.root.visible;
     if (this.state === 'reload') dir.set(Math.sin(this.yaw), -0.5, Math.cos(this.yaw)).normalize();
-    else if (this.input.sprint && !this.input.aim && Math.hypot(this.vel.x, this.vel.z) > 5) dir.set(Math.sin(this.yaw) * 0.6, -0.8, Math.cos(this.yaw) * 0.6);
-    if (w.kind === 'rifle' || w.kind === 'shotgun') m.position.addScaledVector(dir, 0.08);
+    else if (this.input.sprint && !this.input.aim && Math.hypot(this.vel.x, this.vel.z) > 6) dir.set(Math.sin(this.yaw) * 0.6, -0.8, Math.cos(this.yaw) * 0.6);
+    if (w.g.long) m.position.addScaledVector(dir, 0.08);
     m.lookAt(_v.copy(m.position).add(dir));
   }
   muzzle(out = new THREE.Vector3()) {

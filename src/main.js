@@ -22,12 +22,13 @@ async function boot() {
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
   renderer.shadowMap.enabled = high; renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  ui.loading(0.05, 'LOADING FIGHTERS');
+  ui.loading(0.05, 'PULLING UP');
   await loadAssets(p => ui.loading(0.05 + p * 0.55));
-  ui.loading(0.62, 'BUILDING WAREHOUSE');
+  ui.loading(0.62, 'TAGGING THE WAREHOUSE');
+  try { await document.fonts.load('600 80px Oswald'); } catch (e) { /* fallback font */ }
   await frame();
   const world = new World(high);
-  ui.loading(0.7, 'DRESSING FIGHTERS');
+  ui.loading(0.7, 'DRESSING THE GANG');
   await frame();
   await makePortraits(renderer, p => ui.loading(0.7 + p * 0.28));
 

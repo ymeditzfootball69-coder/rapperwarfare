@@ -204,8 +204,62 @@ export class World {
     this.dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: 0xcccccc, size: 0.025, transparent: true, opacity: 0.55, depthWrite: false }));
     S.add(this.dust);
 
+    this.decor();
     this.spawns = [[[-13, 9], [13, -9]], [[-12, -9], [12, 9]], [[-6, 14], [20, -2]], [[-2.6, -10.9], [2.6, 10.9]], [[-14, -1], [14.5, 1.5]]];
     this.gunSpots = [[-6, -8.5], [6, 0], [0, 4.6], [-11, 3], [10, 10.6], [-5, 14], [7, 14], [21, -1], [-14, -6], [14.6, -3], [-6.5, 9], [8.5, -7]];
+  }
+
+  // graffiti tags, wheatpasted flyers, cash in the office
+  decor() {
+    const S = this.scene, r = rng(77);
+    const FONT = '"Oswald", Impact, "Arial Narrow", sans-serif';
+    const plane = (c, w, h, x, y, z, ry, opacity = 1) => {
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, opacity, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      m.position.set(x, y, z); m.rotation.y = ry; S.add(m); return m;
+    };
+    const tag = (txt, color, outline, w, h, x, y, z, ry, tilt = 0) => {
+      const c = canvas(1024, 512), g = c.getContext('2d');
+      g.translate(512, 270); g.rotate(tilt);
+      g.font = `600 ${txt.length > 6 ? 170 : 250}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.lineJoin = 'round'; g.lineWidth = 26; g.strokeStyle = outline; g.strokeText(txt, 0, 0);
+      g.fillStyle = color; g.fillText(txt, 0, 0);
+      g.globalAlpha = 0.85; g.fillStyle = color;
+      for (let i = 0; i < 14; i++) { const dx = (r() - 0.5) * g.measureText(txt).width; g.fillRect(dx, 60 + r() * 40, 4 + r() * 4, 30 + r() * 120); }
+      g.globalAlpha = 0.35; g.fillStyle = '#000'; for (let i = 0; i < 400; i++) g.fillRect((r() - 0.5) * 1000, (r() - 0.5) * 500, 2 + r() * 6, 2 + r() * 6);
+      return plane(c, w, h, x, y, z, ry, 0.9);
+    };
+    const flyer = (lines, bg, fg, w, h, x, y, z, ry) => {
+      const c = canvas(256, 360), g = c.getContext('2d');
+      g.fillStyle = bg; g.fillRect(0, 0, 256, 360);
+      g.fillStyle = fg; g.textAlign = 'center';
+      lines.forEach((l, i) => { g.font = `${i === 0 ? 600 : 400} ${i === 0 ? 58 : 24}px ${FONT}`; g.fillText(l, 128, 80 + i * (i === 0 ? 0 : 34) + (i ? 60 : 0)); });
+      g.fillRect(28, 300, 200, 3);
+      const id = g.getImageData(0, 0, 256, 360), d = id.data; for (let i = 0; i < d.length; i += 4) { const n = (r() - 0.5) * 60; d[i] += n; d[i + 1] += n; d[i + 2] += n; } g.putImageData(id, 0, 0);
+      g.globalAlpha = 0.5; g.fillStyle = '#000'; g.fillRect(0, 330 + r() * 20, 256, 40); g.fillRect(r() * 200, 0, 30, 25);
+      return plane(c, w, h, x, y, z, ry);
+    };
+    // tags
+    tag('OPPS', '#e8e6df', '#111', 3.6, 1.8, -4, 2.2, -11.97, 0, -0.06);
+    tag('YN SZN', '#b3121b', '#0a0a0a', 4.2, 2.1, 0.5, 3.4, 11.97, Math.PI, 0.04);
+    tag('SLIDE', '#0f0f0f', '#cfcfcf', 3.4, 1.7, -15.97, 2.4, 4.5, Math.PI / 2, -0.05);
+    tag('RW', '#e8e6df', '#b3121b', 2.4, 1.2, 15.97, 4.2, -7, -Math.PI / 2, 0.08);
+    tag('YN', '#b3121b', '#0a0a0a', 1.8, 0.9, -3, 1.6, 15.47, Math.PI, 0.1);
+    tag('BAG', '#e8e6df', '#111', 2, 1, 9, 1.7, 15.47, Math.PI, -0.06);
+    tag('NO OPPS', '#e8e6df', '#111', 2.4, 1.2, 23.97, 2, 1, -Math.PI / 2);
+    // wheatpasted flyer walls
+    const FL = [['RW', 'ARCHIVE', 'AW 03', 'NO PHONES'], ['NO OPPS', 'LIVE', 'THE WAREHOUSE', 'B.Y.O.B'], ['YN', 'WORLD TOUR', 'SOLD OUT'], ['STAY', 'SOLID', 'EST. 2026'], ['BAG', 'TALK', 'VOL. 2']];
+    const cols = [['#e9e5da', '#111'], ['#111', '#e9e5da'], ['#a3121a', '#f2efe8'], ['#d9d4c6', '#a3121a']];
+    for (let i = 0; i < 12; i++) { const [bg, fg] = cols[i % cols.length]; flyer(FL[i % FL.length], bg, fg, 0.62, 0.87, 5.2 + (i % 6) * 0.66, 1.9 + Math.floor(i / 6) * 0.9 + (r() - 0.5) * 0.06, -11.97, 0); }
+    for (let i = 0; i < 6; i++) { const [bg, fg] = cols[(i + 1) % cols.length]; flyer(FL[(i + 2) % FL.length], bg, fg, 0.62, 0.87, 15.97, 1.9 + Math.floor(i / 3) * 0.9, 6 + (i % 3) * 0.66, -Math.PI / 2); }
+    // cash stacks + duffel on the office desk
+    const cash = new THREE.MeshStandardMaterial({ color: 0x5f7a52, roughness: 0.9 }), band = new THREE.MeshStandardMaterial({ color: 0xd8cfa8, roughness: 0.8 });
+    for (let i = 0; i < 9; i++) {
+      const st = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.05, 0.07), cash); st.position.set(19.5 + (i % 3) * 0.18, 0.79 + Math.floor(i / 3) * 0.05, 1.45 + (i % 2) * 0.09); st.rotation.y = (r() - 0.5) * 0.3; S.add(st);
+      const b = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.052, 0.072), band); b.position.copy(st.position); b.rotation.copy(st.rotation); S.add(b);
+    }
+    const duffel = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.55, 4, 10), new THREE.MeshStandardMaterial({ color: 0x0c0c0c, roughness: 0.5 }));
+    duffel.rotation.z = Math.PI / 2; duffel.position.set(20.6, 0.96, 1.7); S.add(duffel);
   }
 
   buildCar(cx, cz) {

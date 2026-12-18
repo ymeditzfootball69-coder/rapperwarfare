@@ -7,7 +7,7 @@ import { S as SAVE, save, addMoney, bumpMission, per } from './save.js';
 import { ROSTER } from './roster.js';
 
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
-const KINDS = ['pistol', 'pistol', 'smg', 'rifle', 'shotgun'];
+const KINDS = ['gen5', 'gen5', 'switch', 'draco', 'arp', 'sawed'];
 const WIN_ROUNDS = 3, ROUND_TIME = 60;
 
 export class Game {
@@ -220,7 +220,7 @@ export class Game {
         const oh = opp.rayHit(from, d, wh ? wh.distance : g.range);
         if (oh) {
           end = from.clone().addScaledVector(d, oh.t);
-          const fall = w.kind === 'shotgun' ? THREE.MathUtils.clamp(1.25 - oh.t / g.range, 0.3, 1) : 1;
+          const fall = g.pellets > 1 ? THREE.MathUtils.clamp(1.25 - oh.t / g.range, 0.3, 1) : 1;
           this.damage(opp, g.dmg * (oh.head ? 2 : 1) * fall, f, { head: oh.head, dir: d, knock: g.knock * fall, kind: w.kind, point: end });
           hitAny = true; headAny = headAny || oh.head;
           this.blood(end, d, oh.head ? 14 : 8);
@@ -233,10 +233,10 @@ export class Game {
     this.muzzleLight.position.copy(from); this.muzzleLight.intensity = 6; this.muzzleT = 0.05;
     this.flashFx(from);
     const vol = f.isBot ? Math.max(0.2, 1 - this.camera.position.distanceTo(from) / 40) : 1;
-    sfxPlay.shot(w.kind, vol);
+    sfxPlay.shot(g.sound, vol);
     if (!f.isBot) {
-      this.shake = Math.max(this.shake, w.kind === 'shotgun' ? 0.12 : 0.04);
-      this.camPitch += w.kind === 'shotgun' ? 0.035 : w.kind === 'rifle' ? 0.012 : 0.008;
+      this.shake = Math.max(this.shake, g.pellets > 1 ? 0.14 : g.auto ? 0.035 : 0.05);
+      this.camPitch += g.recoil;
       this.camYaw += (Math.random() - 0.5) * 0.006;
       if (this.M) { this.M.shots++; if (hitAny) this.M.hits++; }
       if (hitAny) { this.ui.hitmark(headAny); headAny ? sfxPlay.head() : sfxPlay.hitmark(); }
@@ -262,6 +262,7 @@ export class Game {
 
   damage(v, amt, att, o = {}) {
     if (!v.alive || this.roundState !== 'live') return;
+    if (att.isBot) amt *= [0.5, 0.75, 0.95][SAVE.settings.diff] ?? 0.75;
     amt = Math.round(amt);
     const heavy = o.heavy || o.knock > 3.5;
     v.hurt(amt, o.dir || _v.set(0, 0, 1), heavy && v.hp - amt > 0);
@@ -284,17 +285,18 @@ export class Game {
     const pi = att === this.player ? 0 : 1;
     this.wins[pi]++;
     this.ui.feed(`${att.def.name} <small>[${o.sig ? att.def.sig.name : o.melee ? 'HANDS' : (att.weapon ? att.weapon.g.name : 'HANDS')}]</small> ${v.def.name}${v.isBot ? ' <small>CPU</small>' : ''}`);
-    let msg = `<span class="red">${''}</span>K.O.<small>${pi === 0 ? 'YOU TAKE' : 'CPU TAKES'} ROUND ${this.round}</small>`;
+    const score = () => this.wins[0] > this.wins[1] ? `YOU UP ${this.wins[0]}-${this.wins[1]}` : this.wins[0] < this.wins[1] ? `THEY UP ${this.wins[1]}-${this.wins[0]}` : `TIED ${this.wins[0]}-${this.wins[1]}`;
+    let msg = `<span class="red">OPP GOT YOU</span>SMOKED<small>${score()}</small>`;
     if (pi === 0) {
       const M = this.M; let money = 125, red = '';
       M.kills++; SAVE.stats.kills++; per(att.def.id).kills++; bumpMission('kills');
-      if (!M.first) { M.first = true; money += 50; red = 'FIRST KILL'; M.lines.push('FIRST KILL +$50'); }
+      if (!M.first) { M.first = true; money += 50; red = 'FIRST OPP DOWN'; M.lines.push('FIRST OPP DOWN +$50'); }
       if (o.head) { money += 25; red = red || 'HEADSHOT'; M.lines.push('HEADSHOT KILL +$25'); }
-      if (o.melee) { SAVE.stats.punchko++; bumpMission('punchko'); red = red || 'HANDS ONLY'; }
+      if (o.melee) { SAVE.stats.punchko++; bumpMission('punchko'); red = red || 'HANDS DIFF'; }
       if (o.sig) { money += 125; M.sigs++; SAVE.stats.sigs++; bumpMission('sigs'); red = 'SIGNATURE'; M.lines.push('SIGNATURE +$125'); }
       M.streak++; if (M.streak > 1) { money += 25 * M.streak; M.lines.push(`STREAK ${M.streak} +$${25 * M.streak}`); }
       M.money += money; addMoney(money);
-      msg = `<span class="red">${red}</span>K.O.<small>YOU TAKE ROUND ${this.round}</small>`;
+      msg = `<span class="red">${red || 'OPP DOWN'}</span>SMOKED<small>${score()}</small>`;
       this.ui.moneyPop(`+$${money}`); sfxPlay.money();
     } else {
       this.M.deaths++; SAVE.stats.deaths++; this.M.streak = 0;
@@ -453,7 +455,7 @@ export class Game {
     this.scene.add(this.player.root);
     this.player.pos.set(-14.5, 0, 13.9); this.player.yaw = Math.PI / 2; this.camYaw = Math.PI / 2; this.camPitch = 0;
     this.canMove = true; this.canAct = true; this.roundState = 'live';
-    ['pistol', 'smg', 'rifle', 'shotgun'].forEach((k, i) => this.spawnPickup(k, _v.set(-13 + i * 1.3, 0, 12.9), undefined, 9999));
+    Object.keys(GUNS).forEach((k, i) => this.spawnPickup(k, _v.set(-13.4 + i * 1.15, 0, 12.9), undefined, 9999));
     const tm = new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.9 }), rm = new THREE.MeshStandardMaterial({ color: 0x8a1016, roughness: 0.8 });
     for (const [x, z, ry] of [[-6, 14.2, -Math.PI / 2], [0, 13.6, -Math.PI / 2], [6, 14.6, -Math.PI / 2], [13, 14, -Math.PI / 2], [-9, 9, Math.PI], [-3, 7, Math.PI], [5, 9, Math.PI], [12, 2, -Math.PI / 2]]) {
       const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry;
@@ -513,12 +515,11 @@ export class Game {
       return;
     }
     if (this.mode === 'results' && this.player) {
-      const t = performance.now() / 1000, p = this.player;
+      const p = this.player;
       for (const f of this.fighters) { f.input = {}; f.mixer.update(rdt); }
       this.updateFx(rdt);
-      const a = p.yaw + Math.sin(t * 0.25) * 0.5;
-      this.camera.position.set(p.pos.x + Math.sin(a) * 3.2, 1.3, p.pos.z + Math.cos(a) * 3.2);
-      this.camera.lookAt(p.pos.x, 1.0, p.pos.z); this.camera.fov = 50; this.camera.updateProjectionMatrix();
+      this.camera.position.set(p.pos.x + Math.sin(p.yaw) * 2.6, 1.35, p.pos.z + Math.cos(p.yaw) * 2.6);
+      this.camera.lookAt(p.pos.x, 1.05, p.pos.z); this.camera.fov = 50; this.camera.updateProjectionMatrix();
       return;
     }
     if (!this.inPlay() || this.paused) { this.updateCamera(0); return; }
@@ -554,8 +555,8 @@ export class Game {
       this.stateT -= dt;
       const n = Math.ceil(this.stateT);
       if (n !== this.lastBeep && n >= 1 && n <= 3) { this.lastBeep = n; sfxPlay.beep(false); }
-      this.ui.center(n >= 1 ? `<small>ROUND ${this.round} STARTS IN</small>${n}` : '', 0);
-      if (this.stateT <= 0) { this.roundState = 'live'; this.canMove = true; this.canAct = true; sfxPlay.horn(); this.ui.center('FIGHT', 0.8); }
+      this.ui.center(n >= 1 ? `<small>ROUND ${this.round} · SLIDE IN</small>${n}` : '', 0);
+      if (this.stateT <= 0) { this.roundState = 'live'; this.canMove = true; this.canAct = true; sfxPlay.horn(); this.ui.center('SLIDE', 0.8); }
     } else if (this.roundState === 'live') {
       this.timer -= dt;
       if (this.timer <= 0) {
@@ -564,7 +565,7 @@ export class Game {
         const wi = pr > br ? 0 : br > pr ? 1 : -1;
         if (wi >= 0) this.wins[wi]++;
         this.roundState = 'ko'; this.stateT = 3; this.canAct = false; this.canMove = false;
-        this.ui.center(`TIME<small>${wi < 0 ? 'DRAW' : wi === 0 ? 'YOU TAKE ROUND ' + this.round : 'CPU TAKES ROUND ' + this.round}</small>`, 2.8);
+        this.ui.center(`TIME<small>${wi < 0 ? 'NOBODY TOOK IT' : wi === 0 ? 'MORE HEALTH · ROUND YOURS' : 'THEY HAD MORE HEALTH'}</small>`, 2.8);
         sfxPlay.ko();
       }
     } else if (this.roundState === 'ko') {
@@ -586,7 +587,7 @@ export class Game {
     if (won) { st.wins++; per(this.player.def.id).wins++; bumpMission('wins'); } else st.losses++;
     st.shots += M.shots; st.hits += M.hits;
     M.money += bonus; addMoney(bonus);
-    M.lines.unshift(won ? 'MATCH WIN +$300' : 'PLAYED +$75');
+    M.lines.unshift(won ? 'TOOK THE W +$300' : 'SHOWED UP +$75');
     save();
     this.player.playFull(won ? 'Dance_Loop' : 'Idle_No_Loop', { loop: true });
     if (document.pointerLockElement) document.exitPointerLock();
@@ -619,8 +620,10 @@ export class Game {
     const target = p.input.aim ? 1 : 0;
     this.aimK += (target - this.aimK) * Math.min(1, dt * 12);
     const y = this.camYaw, pitch = this.camPitch;
-    const fwd = _v.set(Math.sin(y) * Math.cos(pitch), Math.sin(pitch), Math.cos(y) * Math.cos(pitch));
-    const right = _v2.set(-Math.cos(y), 0, Math.sin(y));
+    const fwd = new THREE.Vector3(Math.sin(y) * Math.cos(pitch), Math.sin(pitch), Math.cos(y) * Math.cos(pitch));
+    const right = new THREE.Vector3(-Math.cos(y), 0, Math.sin(y));
+    const sprinting = p.input.sprint && Math.hypot(p.vel.x, p.vel.z) > 6;
+    this.sprintK = (this.sprintK || 0) + ((sprinting ? 1 : 0) - (this.sprintK || 0)) * Math.min(1, dt * 6);
     if (this.sig || (!p.alive && this.mode === 'match')) {
       // cinematic orbit (signature) or death cam around the body
       const s = this.sig;
@@ -649,7 +652,7 @@ export class Game {
       p.headPos(c.position); c.position.addScaledVector(fwd, 0.16); c.position.y += 0.02;
       c.fov = THREE.MathUtils.lerp(70, 50, this.aimK);
     } else {
-      const pivot = _v3.copy(p.pos); pivot.y += 1.55;
+      const pivot = p.pos.clone(); pivot.y += 1.55;
       if (!p.alive) pivot.y = 1.0;
       const side = THREE.MathUtils.lerp(0.6, 0.48, this.aimK), back = THREE.MathUtils.lerp(2.7, 1.35, this.aimK);
       const shoulder = pivot.clone().addScaledVector(right, side);
@@ -659,17 +662,17 @@ export class Game {
       this.ray.set(pivot, dir); this.ray.far = dl + 0.2;
       const h = this.ray.intersectObjects(this.world.solids, false)[0];
       c.position.copy(h ? pivot.clone().addScaledVector(dir, Math.max(0.3, h.distance - 0.2)) : want);
-      c.fov = THREE.MathUtils.lerp(62, 44, this.aimK);
+      c.fov = THREE.MathUtils.lerp(62, 44, this.aimK) + this.sprintK * 8;
       // too close to our own head (backed into a wall): hide our body so it doesn't fill the screen
       const close = c.position.distanceTo(pivot) < 0.75;
       p.root.visible = !close; if (p.weapon) p.weapon.model.visible = !close;
       // never sit inside the other fighter
       const o = this.opponentOf(p);
-      if (o) { o.root.visible = o.chestPos(_v).distanceTo(c.position) > 0.45 && o.headPos(_v).distanceTo(c.position) > 0.3; }
+      if (o) { const tmp = new THREE.Vector3(); o.root.visible = o.chestPos(tmp).distanceTo(c.position) > 0.45 && o.headPos(tmp).distanceTo(c.position) > 0.3; }
     }
     if (this.shake > 0) { c.position.x += (Math.random() - 0.5) * this.shake; c.position.y += (Math.random() - 0.5) * this.shake; this.shake *= Math.pow(0.002, dt); if (this.shake < 0.003) this.shake = 0; }
     c.updateProjectionMatrix();
-    c.lookAt(_v3.copy(c.position).add(fwd));
+    c.lookAt(c.position.clone().add(fwd));
     this.ui.crosshair(!!p.weapon, this.aimK, p.weapon ? p.weapon.g.spread : 0, Math.hypot(p.vel.x, p.vel.z));
   }
 }

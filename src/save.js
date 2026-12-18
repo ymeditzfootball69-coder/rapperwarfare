@@ -4,11 +4,11 @@ import { ROSTER } from './roster.js';
 const KEY = 'rapperwarfare_save_v1';
 export const DAILY = [250, 300, 400, 500, 600, 800, 1500];
 const MISSION_POOL = [
-  { id: 'kills', text: 'GET {n} KILLS', n: [4, 6, 8], reward: [250, 350, 450] },
+  { id: 'kills', text: 'DROP {n} OPPS', n: [4, 6, 8], reward: [250, 350, 450] },
   { id: 'heads', text: 'LAND {n} HEADSHOTS', n: [5, 10], reward: [250, 400] },
-  { id: 'sigs', text: 'HIT {n} SIGNATURE MOVES', n: [1, 2], reward: [300, 500] },
-  { id: 'wins', text: 'WIN {n} MATCHES', n: [1, 2], reward: [300, 600] },
-  { id: 'punchko', text: 'K.O. SOMEONE WITH YOUR HANDS {n}X', n: [1, 2], reward: [300, 500] },
+  { id: 'sigs', text: 'LAND {n} SIGNATURE MOVES', n: [1, 2], reward: [300, 500] },
+  { id: 'wins', text: 'TAKE {n} WS', n: [1, 2], reward: [300, 600] },
+  { id: 'punchko', text: 'SMOKE SOMEBODY WITH YOUR HANDS {n}X', n: [1, 2], reward: [300, 500] },
   { id: 'dmg', text: 'DEAL {n} DAMAGE', n: [500, 1000], reward: [250, 450] },
 ];
 

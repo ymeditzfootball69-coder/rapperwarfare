@@ -121,11 +121,13 @@ function paintTexture(def) {
       if (rip === 'edge') { const k = 0.75 + nz(i) * 0.25; r = 215 * k; g = 212 * k; b = 205 * k; }
       else if (!rip) {
         let c = pc, n = 12, sd = 0.55;
-        if (P.type === 'jeans') { n = 22 + ((x + y) % 3) * 4; }
+        if (P.type === 'jeans' || P.type === 'stack') { n = 22 + ((x + y) % 3) * 4; }
+        if (P.type === 'stack' && (reg === 9 || (reg === 8 && h < 70))) { const band = h % 8; if (band < 2) c = c.map(v => v * 0.55); else if (band < 4) c = c.map(v => Math.min(255, v * 1.25 + 6)); }
+        if (P.wash && reg === 8) { const bv = blot[((y >> 5) & 63) * 64 + ((x >> 5) & 63)]; if (bv > 0.5) c = c.map(v => Math.min(255, v + (bv - 0.5) * 70)); }
         if (P.type === 'sweats') { n = 6; sd = 0.7; if (reg === 9 && h < 26) c = c.map(v => v * 0.7); }
         if (P.type === 'cargo') { n = 14; const bv = blot[((y >> 5) & 63) * 64 + ((x >> 5) & 63)]; if (bv > 0.6) c = c.map(v => v * 0.82); }
         cloth(c, sd, n);
-        if (P.type === 'jeans' && reg === 7 && h > 131) { r *= 0.6; g *= 0.6; b *= 0.6; }
+        if ((P.type === 'jeans' || P.type === 'stack') && reg === 7 && h > 131) { r *= 0.6; g *= 0.6; b *= 0.6; }
       }
     }
     // shoes
@@ -136,13 +138,16 @@ function paintTexture(def) {
       const up = reg === 4, low = reg === 5;
       let on = torso;
       if (top === 'tee') on = torso || up;
-      if (top === 'hoodie' || top === 'puffer') on = torso || up || low;
+      if (top === 'hoodie' || top === 'puffer' || top === 'leather' || top === 'knit') on = torso || up || low;
+      if (top === 'leather' && L.open && reg === 3 && Math.abs((x % 256) - 128) < 26 && h > 150) on = false;
       if (top === 'hoodie' && reg === 2 && h < 218) on = true;
       if (on) {
         let c = tc, sd = 0.45, n = 8;
         if (top === 'puffer') { sd = 0.35; if (h % 13 < 1.6 && torso) c = c.map(v => v * 0.5); else c = c.map(v => Math.min(255, v + 18)); }
         if (top === 'hoodie' && torso && h > 150 && h < 172 && Math.abs((x % 128) - 64) < 50) c = c.map(v => v * 0.85);
+        if (top === 'knit') { sd = 0.3; n = 46; const bv = blot[((y >> 2) & 63) * 64 + ((x >> 2) & 63)]; c = c.map(v => v * (0.8 + bv * 0.4)); }
         cloth(c, sd, n);
+        if (top === 'leather') { const hi = Math.max(0, sh - 1.02) * 260 + (blot[((y >> 3) & 63) * 64 + ((x >> 3) & 63)] > 0.93 ? 30 : 0); r += hi; g += hi; b += hi; }
       }
     }
     // ski mask
@@ -235,6 +240,44 @@ function buildAccessories(def, root, bones) {
       g.rotation.x = -1.25;
       attach(g, bones.spine3);
     }
+    if (a === 'cross') {
+      const g = new THREE.Group(), silver = mat('#c9cbd0', 0.2, 1);
+      const tor = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.006, 6, 32), silver); tor.scale.set(1, 1.5, 1);
+      const v1 = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.085, 0.01), silver); v1.position.set(0, -0.2, 0);
+      const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.016, 0.01), silver); h1.position.set(0, -0.18, 0);
+      g.add(tor, v1, h1);
+      const nb = new THREE.Vector3(); bones.neck.getWorldPosition(nb); root.worldToLocal(nb);
+      g.position.set(nb.x, nb.y - 0.11, nb.z + 0.07); g.rotation.x = -1.3;
+      attach(g, bones.spine3);
+    }
+    if (a === 'bandana') {
+      const sh = new THREE.Shape(); sh.moveTo(-hx * 1.05, 0); sh.lineTo(hx * 1.05, 0); sh.lineTo(0, -hy * 0.95); sh.closePath();
+      const m = new THREE.Mesh(new THREE.ShapeGeometry(sh), mat(L.bandanaColor || '#0d0d0d', 0.9)); m.material.side = THREE.DoubleSide;
+      m.position.set(H.c.x, cy - hy * 0.05, H.max.z + 0.012); m.rotation.x = 0.18;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(hx * 1.05, hx * 1.05, 0.03, 20, 1, true).scale(1, 1, hz / hx), m.material);
+      band.position.set(H.c.x, cy - hy * 0.05, cz);
+      attach(m, bones.head); attach(band, bones.head);
+    }
+    if (a === 'boots') {
+      for (const side of ['l', 'r']) {
+        const foot = root.getObjectByName('foot_' + side), ball = root.getObjectByName('ball_' + side);
+        if (!foot || !ball) continue;
+        const fp = new THREE.Vector3(), bp = new THREE.Vector3(); foot.getWorldPosition(fp); ball.getWorldPosition(bp); root.worldToLocal(fp); root.worldToLocal(bp);
+        const g = new THREE.Group();
+        const len = fp.distanceTo(bp) + 0.13;
+        const upperM = mat(L.bootColor || '#0e0e0e', 0.5, 0.05), soleM = mat(L.soleColor || '#e9e6dc', 0.85);
+        const toe = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, len - 0.1, 4, 10), upperM);
+        toe.rotation.x = Math.PI / 2; toe.scale.set(1.05, 1, 0.8); toe.position.set(0, 0.045, 0.005);
+        const sole = new THREE.Mesh(new THREE.CapsuleGeometry(0.066, len - 0.1, 2, 10), soleM);
+        sole.rotation.x = Math.PI / 2; sole.scale.set(1, 1, 0.38); sole.position.set(0, -0.008, 0.005);
+        const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.07, 0.15, 12), upperM);
+        shaft.position.set(0, 0.11, -len / 2 + 0.08);
+        g.add(toe, sole, shaft);
+        const mid = fp.clone().lerp(bp, 0.5); g.position.set(mid.x, 0.035, mid.z);
+        g.rotation.y = Math.atan2(bp.x - fp.x, bp.z - fp.z);
+        attach(g, foot);
+      }
+    }
     if (a === 'headphones') {
       const tor = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.014, 8, 20, Math.PI), mat('#111', 0.4, 0.3));
       const nb = new THREE.Vector3(); bones.neck.getWorldPosition(nb); root.worldToLocal(nb);
@@ -288,22 +331,30 @@ export function gunModel(kind) {
   const box = (w, h, d, m, x, y, z, rx = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.x = rx; b.castShadow = true; g.add(b); return b; };
   const cyl = (r, l, m, x, y, z) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 8), m); c.rotation.x = Math.PI / 2; c.position.set(x, y, z); g.add(c); return c; };
   let muzzle;
-  if (kind === 'pistol') {
-    box(0.032, 0.034, 0.19, metal, 0, 0.02, 0.05); box(0.03, 0.1, 0.045, dark, 0, -0.04, -0.02, 0.25); box(0.024, 0.01, 0.05, dark, 0, -0.005, 0.03);
-    muzzle = new THREE.Vector3(0, 0.025, 0.15);
-  } else if (kind === 'smg') {
-    box(0.045, 0.07, 0.26, metal, 0, 0.02, 0.05); box(0.035, 0.11, 0.045, dark, 0, -0.06, 0.0, 0.2); box(0.03, 0.16, 0.035, dark, 0, -0.09, 0.09, -0.1);
-    cyl(0.012, 0.08, metal, 0, 0.035, 0.22); box(0.03, 0.03, 0.14, dark, 0, 0.0, -0.13);
-    muzzle = new THREE.Vector3(0, 0.035, 0.27);
-  } else if (kind === 'rifle') {
-    box(0.045, 0.07, 0.34, metal, 0, 0.02, 0.06); cyl(0.012, 0.3, metal, 0, 0.04, 0.37); box(0.05, 0.05, 0.16, wood, 0, 0.02, 0.28);
-    const mag = box(0.03, 0.16, 0.05, dark, 0, -0.08, 0.12, -0.35); mag.rotation.x = -0.35;
-    box(0.035, 0.1, 0.04, wood, 0, -0.05, -0.05, 0.3); box(0.04, 0.07, 0.24, wood, 0, -0.01, -0.22);
-    muzzle = new THREE.Vector3(0, 0.04, 0.52);
+  const poly = mat('#151517', 0.75, 0.1), steel = mat('#2a2b2e', 0.35, 0.8);
+  if (kind === 'gen5' || kind === 'switch') {
+    // blocky polymer pistol; the switch version has a long stick mag + a little selector nub
+    box(0.03, 0.036, 0.19, poly, 0, 0.022, 0.05); box(0.028, 0.012, 0.16, steel, 0, 0.044, 0.05);
+    box(0.029, 0.105, 0.048, poly, 0, -0.045, -0.02, 0.22); box(0.022, 0.012, 0.05, poly, 0, -0.008, 0.035);
+    if (kind === 'switch') { box(0.022, 0.2, 0.036, poly, 0, -0.15, -0.04, 0.22); box(0.012, 0.012, 0.014, steel, 0.018, 0.044, -0.03); }
+    muzzle = new THREE.Vector3(0, 0.026, 0.15);
+  } else if (kind === 'draco') {
+    // stockless AK pistol: wood furniture, curved 30
+    box(0.042, 0.06, 0.3, steel, 0, 0.02, 0.06); cyl(0.011, 0.16, steel, 0, 0.035, 0.28); box(0.046, 0.05, 0.13, wood, 0, 0.012, 0.2);
+    box(0.04, 0.03, 0.12, wood, 0, 0.055, 0.19); box(0.03, 0.095, 0.04, wood, 0, -0.05, -0.06, 0.3);
+    const m1 = box(0.028, 0.1, 0.045, dark, 0, -0.07, 0.1); m1.rotation.x = -0.2; const m2 = box(0.028, 0.09, 0.045, dark, 0, -0.15, 0.135); m2.rotation.x = -0.55;
+    muzzle = new THREE.Vector3(0, 0.035, 0.37);
+  } else if (kind === 'arp') {
+    // short AR pistol: flat-top, buffer tube, handguard
+    box(0.04, 0.06, 0.22, metal, 0, 0.02, 0.04); box(0.05, 0.05, 0.17, dark, 0, 0.025, 0.22); cyl(0.01, 0.08, steel, 0, 0.03, 0.34);
+    box(0.012, 0.012, 0.3, dark, 0, 0.055, 0.12); cyl(0.016, 0.16, metal, 0, 0.03, -0.14);
+    box(0.03, 0.12, 0.05, dark, 0, -0.07, 0.07, -0.15); box(0.028, 0.09, 0.035, poly, 0, -0.06, -0.03, 0.3);
+    muzzle = new THREE.Vector3(0, 0.03, 0.39);
   } else {
-    cyl(0.016, 0.5, metal, 0, 0.04, 0.28); cyl(0.014, 0.42, dark, 0, 0.01, 0.24); box(0.045, 0.04, 0.14, wood, 0, 0.005, 0.25);
-    box(0.045, 0.06, 0.18, metal, 0, 0.025, 0.0); box(0.04, 0.09, 0.26, wood, 0, -0.02, -0.2, 0.12);
-    muzzle = new THREE.Vector3(0, 0.04, 0.53);
+    // sawed-off double barrel
+    cyl(0.017, 0.3, steel, -0.017, 0.035, 0.2); cyl(0.017, 0.3, steel, 0.017, 0.035, 0.2);
+    box(0.06, 0.05, 0.12, metal, 0, 0.02, 0.0); box(0.05, 0.1, 0.14, wood, 0, -0.04, -0.1, 0.5); box(0.06, 0.03, 0.12, wood, 0, 0.0, 0.14);
+    muzzle = new THREE.Vector3(0, 0.035, 0.36);
   }
   g.userData.muzzle = muzzle;
   return g;

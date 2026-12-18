@@ -1,6 +1,7 @@
 import { ROSTER, CATEGORIES, byId } from './roster.js';
 import { S as SAVE, save, reset as resetSave, DAILY, dailyState, claimDaily, rollMissions } from './save.js';
 import { sfxPlay, setVolumes, initAudio } from './audio.js';
+import { GUNS } from './fighter.js';
 
 const $ = id => document.getElementById(id);
 const money = n => '$' + Math.round(n).toLocaleString('en-US');
@@ -105,7 +106,7 @@ export class UI {
   }
   visibleRoster() {
     const c = this.cat;
-    return ROSTER.filter(r => c === 'ALL' || (c === 'STARTERS' && r.price === 0) || (c === 'SHOP' && r.price > 0) || r.cat.includes(c));
+    return ROSTER.filter(r => c === 'ALL' || (c === 'STARTERS' && r.price === 0) || (c === 'LOCKED' && r.price > 0) || r.cat.includes(c));
   }
   renderGrid() {
     const vis = this.visibleRoster();
@@ -132,7 +133,7 @@ export class UI {
     $('btnLock').innerHTML = owned ? 'LOCK IN ▸' : `BUY ${money(r.price)}`;
     this.game.showMenuScene(r);
     this.game.mode = 'select'; this.game.camPreset = 'select';
-    if (this.game.menuFighter) this.game.menuFighter.giveWeapon('pistol');
+    if (this.game.menuFighter) this.game.menuFighter.giveWeapon(['gen5', 'switch', 'draco', 'arp'][ROSTER.findIndex(x => x.id === id) % 4]);
     if (!silent) sfxPlay.ui();
   }
   lockIn() {
@@ -232,9 +233,9 @@ export class UI {
   }
 
   results(won, wins, M) {
-    this.show('results', false);
-    $('resTop').textContent = won ? 'VICTORY' : 'DEFEAT';
-    $('resSub').textContent = `${wins[0]} - ${wins[1]} · ${M.kills} KILLS · ${M.heads} HEADSHOTS · ${M.sigs} SIGNATURES · ${M.dmg} DAMAGE`;
+    this.show('results', true);
+    $('resTop').textContent = won ? 'W' : 'L';
+    $('resSub').textContent = `${won ? 'YOU TOOK IT' : 'THEY TOOK IT'} ${Math.max(...wins)}-${Math.min(...wins)} · ${M.kills} OPPS DOWN · ${M.heads} HEADSHOTS · ${M.sigs} SIGNATURES`;
     $('resMoney').textContent = '+' + money(M.money);
     $('resLines').innerHTML = M.lines.map(esc).join('<br>') + `<br>BANK ${money(SAVE.money)}`;
     this.setSel($('resList'), $('resList').children[0]);
@@ -274,7 +275,7 @@ export class UI {
     $('statsMoney').textContent = money(SAVE.money);
     const acc = s.shots ? Math.round(s.hits / s.shots * 100) + '%' : '—';
     const kd = s.deaths ? (s.kills / s.deaths).toFixed(2) : s.kills;
-    const big = [['KILLS', s.kills], ['DEATHS', s.deaths], ['K/D', kd], ['WINS', s.wins], ['LOSSES', s.losses], ['MATCHES', s.matches], ['HEADSHOTS', s.heads], ['SIGNATURES', s.sigs], ['ACCURACY', acc], ['HAND K.O.S', s.punchko], ['DAMAGE', s.dmg], ['EARNED', money(s.earned)]];
+    const big = [['OPPS DOWN', s.kills], ['TIMES SMOKED', s.deaths], ['K/D', kd], ['WINS', s.wins], ['LOSSES', s.losses], ['MATCHES', s.matches], ['HEADSHOTS', s.heads], ['SIGNATURES', s.sigs], ['ACCURACY', acc], ['HANDS DIFF', s.punchko], ['DAMAGE', s.dmg], ['EARNED', money(s.earned)]];
     const rows = ROSTER.map(r => ({ r, p: s.per[r.id] || { kills: 0, wins: 0, matches: 0 } })).sort((a, b) => b.p.kills - a.p.kills);
     const max = Math.max(1, ...rows.map(x => x.p.kills));
     $('statsWrap').innerHTML = `<div class="stat-big">${big.map(([k, v]) => `<div><b>${v}</b><small>${k}</small></div>`).join('')}</div>
@@ -290,4 +291,4 @@ export class UI {
   }
 }
 
-const GUN_LABEL = k => ({ pistol: 'COMPACT 9', smg: 'VECTOR SMG', rifle: 'DRUM AK', shotgun: 'PUMP SHOTTY' })[k];
+const GUN_LABEL = k => GUNS[k].name;
